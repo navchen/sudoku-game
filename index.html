@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SUDOKU — The Art of Numbers</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Mono:wght@300;400;500&family=Crimson+Pro:ital,wght@0,300;1,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a28;
+    --gold: #c9a84c;
+    --gold-light: #e8c97a;
+    --gold-dim: rgba(201,168,76,0.15);
+    --cream: #f5f0e8;
+    --red: #e05c5c;
+    --blue: #5c9ee0;
+    --given-color: #e8c97a;
+    --user-color: #a0e8c0;
+    --error-color: #e05c5c;
+    --border: rgba(201,168,76,0.25);
+    --glow: 0 0 30px rgba(201,168,76,0.15);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--cream);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* Atmospheric background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 80% 50% at 20% 10%, rgba(201,168,76,0.06) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 40% at 80% 80%, rgba(92,158,224,0.04) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 30% at 50% 50%, rgba(201,168,76,0.02) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Subtle grid texture */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(201,168,76,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(201,168,76,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 1000px;
+    padding: 40px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+
+  /* Header */
+  header {
+    text-align: center;
+    position: relative;
+  }
+
+  .title-eyebrow {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.4em;
+    color: var(--gold);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    opacity: 0.8;
+  }
+
+  h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(52px, 10vw, 96px);
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    line-height: 0.9;
+    background: linear-gradient(135deg, var(--gold-light) 0%, var(--gold) 40%, #8a6820 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    position: relative;
+  }
+
+  h1::after {
+    content: 'SUDOKU';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, var(--gold-light) 0%, var(--gold) 40%, #8a6820 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: blur(20px);
+    opacity: 0.3;
+    z-index: -1;
+  }
+
+  .title-sub {
+    font-family: 'Crimson Pro', serif;
+    font-style: italic;
+    font-size: 16px;
+    color: rgba(245,240,232,0.5);
+    margin-top: 8px;
+    letter-spacing: 0.05em;
+  }
+
+  /* Stats bar */
+  .stats-bar {
+    display: flex;
+    gap: 40px;
+    align-items: center;
+    padding: 16px 40px;
+    border: 1px solid var(--border);
+    background: rgba(18,18,26,0.8);
+    backdrop-filter: blur(10px);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stats-bar::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .stat-label {
+    font-size: 9px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: rgba(245,240,232,0.4);
+  }
+
+  .stat-value {
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--gold-light);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat-divider {
+    width: 1px;
+    height: 40px;
+    background: var(--border);
+  }
+
+  /* Main layout */
+  .game-area {
+    display: flex;
+    gap: 32px;
+    align-items: flex-start;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  /* Sudoku Board */
+  .board-wrapper {
+    position: relative;
+  }
+
+  .board-glow {
+    position: absolute;
+    inset: -20px;
+    background: radial-gradient(ellipse at center, rgba(201,168,76,0.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 0;
+    border: 2px solid var(--gold);
+    box-shadow: 0 0 40px rgba(201,168,76,0.2), 0 0 80px rgba(201,168,76,0.05), inset 0 0 40px rgba(0,0,0,0.5);
+    position: relative;
+    background: var(--surface);
+  }
+
+  .cell {
+    width: 56px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Playfair Display', serif;
+    font-size: 22px;
+    font-weight: 700;
+    cursor: pointer;
+    position: relative;
+    border: 1px solid rgba(201,168,76,0.12);
+    transition: background 0.15s ease, transform 0.1s ease;
+    user-select: none;
+    color: var(--given-color);
+    background: var(--surface);
+  }
+
+  /* Box borders */
+  .cell:nth-child(3n) { border-right: 2px solid rgba(201,168,76,0.5); }
+  .cell:nth-child(9n) { border-right: none; }
+  .cell:nth-child(n+19):nth-child(-n+27) { border-bottom: 2px solid rgba(201,168,76,0.5); }
+  .cell:nth-child(n+46):nth-child(-n+54) { border-bottom: 2px solid rgba(201,168,76,0.5); }
+
+  .cell.user-input {
+    color: var(--user-color);
+    font-weight: 400;
+  }
+
+  .cell.error {
+    color: var(--error-color) !important;
+    animation: shake 0.3s ease;
+  }
+
+  .cell.selected {
+    background: rgba(201,168,76,0.15) !important;
+    z-index: 2;
+  }
+
+  .cell.highlighted {
+    background: rgba(201,168,76,0.06);
+  }
+
+  .cell.same-number {
+    background: rgba(201,168,76,0.1);
+  }
+
+  .cell:hover:not(.given) {
+    background: rgba(201,168,76,0.08);
+  }
+
+  .cell.given {
+    cursor: default;
+  }
+
+  /* Small note numbers */
+  .cell .notes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    width: 100%;
+    height: 100%;
+    padding: 2px;
+    gap: 0;
+  }
+
+  .cell .note-digit {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(201,168,76,0.5);
+    line-height: 1;
+    font-weight: 300;
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+
+  @keyframes cellPop {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.15); }
+    100% { transform: scale(1); }
+  }
+
+  .cell.just-filled {
+    animation: cellPop 0.2s ease;
+  }
+
+  /* Side panel */
+  .side-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-width: 200px;
+  }
+
+  .panel-section {
+    border: 1px solid var(--border);
+    padding: 20px;
+    background: rgba(18,18,26,0.9);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel-section::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  }
+
+  .panel-title {
+    font-size: 9px;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 16px;
+    opacity: 0.8;
+  }
+
+  /* Number pad */
+  .numpad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .num-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--cream);
+    font-family: 'Playfair Display', serif;
+    font-size: 20px;
+    font-weight: 700;
+    padding: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .num-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(201,168,76,0.1), transparent);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .num-btn:hover {
+    border-color: var(--gold);
+    color: var(--gold-light);
+    box-shadow: 0 0 15px rgba(201,168,76,0.1);
+  }
+
+  .num-btn:hover::after { opacity: 1; }
+
+  .num-btn:active { transform: scale(0.95); }
+
+  .num-btn.erase-btn {
+    grid-column: span 2;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: rgba(245,240,232,0.5);
+  }
+
+  .num-btn.notes-btn {
+    background: var(--surface2);
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(245,240,232,0.5);
+    transition: all 0.2s;
+  }
+
+  .num-btn.notes-btn.active {
+    border-color: var(--blue);
+    color: var(--blue);
+    box-shadow: 0 0 12px rgba(92,158,224,0.15);
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .ctrl-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--cream);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    padding: 12px 20px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-align: left;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .ctrl-btn::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 2px;
+    background: var(--gold);
+    transform: scaleY(0);
+    transition: transform 0.2s;
+  }
+
+  .ctrl-btn:hover {
+    border-color: rgba(201,168,76,0.5);
+    padding-left: 24px;
+    color: var(--gold-light);
+  }
+
+  .ctrl-btn:hover::before { transform: scaleY(1); }
+
+  .ctrl-btn.primary {
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+
+  /* Difficulty selector */
+  .difficulty-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  .diff-btn {
+    flex: 1;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: rgba(245,240,232,0.4);
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding: 8px 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .diff-btn.active {
+    border-color: var(--gold);
+    color: var(--gold-light);
+    background: var(--gold-dim);
+  }
+
+  .diff-btn:hover:not(.active) {
+    border-color: rgba(201,168,76,0.3);
+    color: rgba(245,240,232,0.7);
+  }
+
+  /* Win overlay */
+  .win-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,10,15,0.95);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    backdrop-filter: blur(10px);
+  }
+
+  .win-overlay.show {
+    display: flex;
+    animation: fadeIn 0.5s ease;
+  }
+
+  .win-card {
+    text-align: center;
+    padding: 60px;
+    border: 1px solid var(--gold);
+    background: var(--surface);
+    position: relative;
+    max-width: 400px;
+  }
+
+  .win-card::before, .win-card::after {
+    content: '';
+    position: absolute;
+    width: 20px; height: 20px;
+    border-color: var(--gold);
+    border-style: solid;
+  }
+
+  .win-card::before {
+    top: -2px; left: -2px;
+    border-width: 2px 0 0 2px;
+  }
+
+  .win-card::after {
+    bottom: -2px; right: -2px;
+    border-width: 0 2px 2px 0;
+  }
+
+  .win-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 48px;
+    font-weight: 900;
+    color: var(--gold-light);
+    margin-bottom: 8px;
+  }
+
+  .win-subtitle {
+    font-family: 'Crimson Pro', serif;
+    font-style: italic;
+    color: rgba(245,240,232,0.5);
+    margin-bottom: 32px;
+    font-size: 18px;
+  }
+
+  .win-time {
+    font-size: 36px;
+    color: var(--cream);
+    margin-bottom: 32px;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  /* Progress bar */
+  .progress-track {
+    height: 2px;
+    background: rgba(201,168,76,0.1);
+    position: relative;
+    margin-top: 8px;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--gold), var(--gold-light));
+    transition: width 0.5s ease;
+    box-shadow: 0 0 8px rgba(201,168,76,0.5);
+  }
+
+  .progress-label {
+    font-size: 9px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: rgba(245,240,232,0.3);
+    margin-bottom: 4px;
+  }
+
+  /* Celebration particles */
+  .particle {
+    position: fixed;
+    pointer-events: none;
+    z-index: 99;
+    font-size: 20px;
+    animation: particleFly 1.5s ease forwards;
+  }
+
+  @keyframes particleFly {
+    0% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--dr)); }
+  }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    .cell { width: 38px; height: 38px; font-size: 16px; }
+    .cell .note-digit { font-size: 8px; }
+    .stats-bar { gap: 20px; padding: 12px 20px; }
+    .stat-value { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="title-eyebrow">The Art of Numbers</div>
+    <h1>SUDOKU</h1>
+    <p class="title-sub">Logic. Elegance. Mastery.</p>
+  </header>
+
+  <div class="stats-bar">
+    <div class="stat">
+      <div class="stat-label">Time</div>
+      <div class="stat-value" id="timer">00:00</div>
+    </div>
+    <div class="stat-divider"></div>
+    <div class="stat">
+      <div class="stat-label">Mistakes</div>
+      <div class="stat-value" id="mistakes">0</div>
+    </div>
+    <div class="stat-divider"></div>
+    <div class="stat">
+      <div class="stat-label">Score</div>
+      <div class="stat-value" id="score">0</div>
+    </div>
+    <div class="stat-divider"></div>
+    <div class="stat">
+      <div class="stat-label">Hints</div>
+      <div class="stat-value" id="hints-left">3</div>
+    </div>
+  </div>
+
+  <div class="game-area">
+    <div class="board-wrapper">
+      <div class="board-glow"></div>
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="side-panel">
+      <div class="panel-section">
+        <div class="panel-title">Difficulty</div>
+        <div class="difficulty-row">
+          <button class="diff-btn active" data-diff="easy">Easy</button>
+          <button class="diff-btn" data-diff="medium">Med</button>
+          <button class="diff-btn" data-diff="hard">Hard</button>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-title">Input</div>
+        <div class="numpad" id="numpad">
+          <button class="num-btn" data-num="1">1</button>
+          <button class="num-btn" data-num="2">2</button>
+          <button class="num-btn" data-num="3">3</button>
+          <button class="num-btn" data-num="4">4</button>
+          <button class="num-btn" data-num="5">5</button>
+          <button class="num-btn" data-num="6">6</button>
+          <button class="num-btn" data-num="7">7</button>
+          <button class="num-btn" data-num="8">8</button>
+          <button class="num-btn" data-num="9">9</button>
+          <button class="num-btn notes-btn" id="notes-toggle">Notes</button>
+          <button class="num-btn erase-btn" id="erase-btn">Erase</button>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-title">Actions</div>
+        <div class="controls">
+          <button class="ctrl-btn primary" id="new-game-btn">New Game</button>
+          <button class="ctrl-btn" id="hint-btn">Use Hint</button>
+          <button class="ctrl-btn" id="undo-btn">Undo</button>
+          <button class="ctrl-btn" id="solve-btn">Solve</button>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <div class="progress-label">Completion</div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="win-overlay" id="win-overlay">
+  <div class="win-card">
+    <div class="win-title">Victory</div>
+    <div class="win-subtitle">Puzzle Completed</div>
+    <div class="win-time" id="win-time">00:00</div>
+    <button class="ctrl-btn primary" id="win-new-btn" style="margin: 0 auto; display: block; width: 100%;">Play Again</button>
+  </div>
+</div>
+
+<script>
+// ─── Sudoku Engine ───────────────────────────────────────────────────────────
+
+function generateSolution() {
+  const grid = Array(81).fill(0);
+  solve(grid);
+  return grid;
+}
+
+function isValid(grid, pos, num) {
+  const row = Math.floor(pos / 9), col = pos % 9;
+  for (let i = 0; i < 9; i++) {
+    if (grid[row * 9 + i] === num) return false;
+    if (grid[i * 9 + col] === num) return false;
+  }
+  const br = Math.floor(row / 3) * 3, bc = Math.floor(col / 3) * 3;
+  for (let r = br; r < br + 3; r++)
+    for (let c = bc; c < bc + 3; c++)
+      if (grid[r * 9 + c] === num) return false;
+  return true;
+}
+
+function solve(grid) {
+  const pos = grid.indexOf(0);
+  if (pos === -1) return true;
+  const nums = [1,2,3,4,5,6,7,8,9].sort(() => Math.random() - 0.5);
+  for (const n of nums) {
+    if (isValid(grid, pos, n)) {
+      grid[pos] = n;
+      if (solve(grid)) return true;
+      grid[pos] = 0;
+    }
+  }
+  return false;
+}
+
+function createPuzzle(solution, difficulty) {
+  const puzzle = [...solution];
+  const removals = { easy: 35, medium: 45, hard: 55 }[difficulty];
+  const positions = Array.from({length:81}, (_,i)=>i).sort(()=>Math.random()-0.5);
+  let removed = 0;
+  for (const pos of positions) {
+    if (removed >= removals) break;
+    const backup = puzzle[pos];
+    puzzle[pos] = 0;
+    removed++;
+  }
+  return puzzle;
+}
+
+// ─── Game State ───────────────────────────────────────────────────────────────
+
+let solution = [], puzzle = [], userGrid = [], notes = [], givenMask = [];
+let selected = -1, notesMode = false, mistakes = 0, score = 0, hintsLeft = 3;
+let timerInterval, seconds = 0, running = false;
+let history = [];
+let difficulty = 'easy';
+
+function newGame() {
+  solution = generateSolution();
+  puzzle = createPuzzle(solution, difficulty);
+  userGrid = [...puzzle];
+  notes = Array(81).fill(null).map(() => new Set());
+  givenMask = puzzle.map(v => v !== 0);
+  selected = -1;
+  mistakes = 0; score = 0; hintsLeft = 3; seconds = 0;
+  history = [];
+  notesMode = false;
+  document.getElementById('notes-toggle').classList.remove('active');
+  clearInterval(timerInterval);
+  running = true;
+  timerInterval = setInterval(() => { seconds++; updateTimer(); }, 1000);
+  updateDisplay();
+  renderBoard();
+  updateProgress();
+}
+
+function updateTimer() {
+  const m = String(Math.floor(seconds / 60)).padStart(2,'0');
+  const s = String(seconds % 60).padStart(2,'0');
+  document.getElementById('timer').textContent = `${m}:${s}`;
+}
+
+function updateDisplay() {
+  document.getElementById('mistakes').textContent = mistakes;
+  document.getElementById('score').textContent = score;
+  document.getElementById('hints-left').textContent = hintsLeft;
+}
+
+function updateProgress() {
+  const filled = userGrid.filter((v,i) => v !== 0).length;
+  const pct = Math.round(filled / 81 * 100);
+  document.getElementById('progress-fill').style.width = pct + '%';
+}
+
+// ─── Board Rendering ─────────────────────────────────────────────────────────
+
+function renderBoard() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  for (let i = 0; i < 81; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.dataset.index = i;
+    renderCell(cell, i);
+    cell.addEventListener('click', () => selectCell(i));
+    board.appendChild(cell);
+  }
+}
+
+function renderCell(cell, i) {
+  cell.className = 'cell';
+  const val = userGrid[i];
+  const noteSet = notes[i];
+
+  if (givenMask[i]) cell.classList.add('given');
+  if (!givenMask[i] && val) cell.classList.add('user-input');
+
+  // Highlight selected row/col/box
+  if (selected !== -1) {
+    const sr = Math.floor(selected/9), sc = selected%9;
+    const cr = Math.floor(i/9), cc = i%9;
+    const sbr = Math.floor(sr/3)*3, sbc = Math.floor(sc/3)*3;
+    const cbr = Math.floor(cr/3)*3, cbc = Math.floor(cc/3)*3;
+    if (i === selected) cell.classList.add('selected');
+    else if (cr === sr || cc === sc || (cbr===sbr && cbc===sbc)) cell.classList.add('highlighted');
+    if (selected !== i && userGrid[selected] && userGrid[i] === userGrid[selected]) cell.classList.add('same-number');
+  }
+
+  // Error detection
+  if (val && !givenMask[i] && val !== solution[i]) cell.classList.add('error');
+
+  if (val) {
+    cell.textContent = val;
+  } else if (noteSet && noteSet.size > 0) {
+    cell.textContent = '';
+    const notesDiv = document.createElement('div');
+    notesDiv.className = 'notes';
+    for (let n = 1; n <= 9; n++) {
+      const nd = document.createElement('div');
+      nd.className = 'note-digit';
+      nd.textContent = noteSet.has(n) ? n : '';
+      notesDiv.appendChild(nd);
+    }
+    cell.appendChild(notesDiv);
+  } else {
+    cell.textContent = '';
+  }
+}
+
+function refreshBoard() {
+  const cells = document.querySelectorAll('.cell');
+  cells.forEach((cell, i) => renderCell(cell, i));
+}
+
+function selectCell(i) {
+  selected = i;
+  refreshBoard();
+}
+
+function inputNumber(num) {
+  if (selected === -1 || givenMask[selected]) return;
+
+  if (notesMode && !userGrid[selected]) {
+    history.push({ type: 'note', idx: selected, prev: new Set(notes[selected]) });
+    if (notes[selected].has(num)) notes[selected].delete(num);
+    else notes[selected].add(num);
+  } else {
+    history.push({ type: 'cell', idx: selected, prev: userGrid[selected] });
+    userGrid[selected] = num;
+    notes[selected].clear();
+
+    const cell = document.querySelector(`.cell[data-index="${selected}"]`);
+    cell.classList.add('just-filled');
+    setTimeout(() => cell.classList.remove('just-filled'), 200);
+
+    if (num !== solution[selected]) {
+      mistakes++;
+      score = Math.max(0, score - 50);
+    } else {
+      score += 100;
+      // Clear notes in same row/col/box
+      const r = Math.floor(selected/9), c = selected%9;
+      const br = Math.floor(r/3)*3, bc = Math.floor(c/3)*3;
+      for (let i=0; i<81; i++) {
+        const ir = Math.floor(i/9), ic = i%9;
+        if (ir===r || ic===c || (Math.floor(ir/3)*3===br && Math.floor(ic/3)*3===bc))
+          notes[i].delete(num);
+      }
+    }
+    updateDisplay();
+    updateProgress();
+    checkWin();
+  }
+  refreshBoard();
+}
+
+function erase() {
+  if (selected === -1 || givenMask[selected]) return;
+  history.push({ type: 'cell', idx: selected, prev: userGrid[selected], notes: new Set(notes[selected]) });
+  userGrid[selected] = 0;
+  notes[selected].clear();
+  refreshBoard();
+}
+
+function undo() {
+  if (!history.length) return;
+  const action = history.pop();
+  if (action.type === 'cell') {
+    userGrid[action.idx] = action.prev;
+    if (action.notes) notes[action.idx] = new Set(action.notes);
+  } else if (action.type === 'note') {
+    notes[action.idx] = action.prev;
+  }
+  refreshBoard();
+  updateProgress();
+}
+
+function hint() {
+  if (hintsLeft <= 0) return;
+  const empties = [];
+  for (let i=0; i<81; i++) if (!userGrid[i]) empties.push(i);
+  if (!empties.length) return;
+  const idx = empties[Math.floor(Math.random() * empties.length)];
+  history.push({ type: 'cell', idx, prev: userGrid[idx] });
+  userGrid[idx] = solution[idx];
+  notes[idx].clear();
+  selected = idx;
+  hintsLeft--;
+  score = Math.max(0, score - 100);
+  updateDisplay();
+  updateProgress();
+  refreshBoard();
+  checkWin();
+}
+
+function solvePuzzle() {
+  for (let i=0; i<81; i++) {
+    userGrid[i] = solution[i];
+    notes[i].clear();
+  }
+  selected = -1;
+  refreshBoard();
+  updateProgress();
+  setTimeout(showWin, 300);
+}
+
+function checkWin() {
+  const complete = userGrid.every((v,i) => v === solution[i]);
+  if (complete) {
+    clearInterval(timerInterval);
+    running = false;
+    setTimeout(() => { celebrate(); showWin(); }, 300);
+  }
+}
+
+function showWin() {
+  document.getElementById('win-overlay').classList.add('show');
+  document.getElementById('win-time').textContent = document.getElementById('timer').textContent;
+}
+
+function celebrate() {
+  const symbols = ['✦', '◆', '✧', '◇', '★'];
+  for (let i=0; i<20; i++) {
+    setTimeout(() => {
+      const p = document.createElement('div');
+      p.className = 'particle';
+      p.textContent = symbols[Math.floor(Math.random()*symbols.length)];
+      p.style.left = Math.random()*100 + 'vw';
+      p.style.top = Math.random()*100 + 'vh';
+      p.style.color = `hsl(${40 + Math.random()*20}, 80%, ${60+Math.random()*20}%)`;
+      p.style.setProperty('--dx', (Math.random()-0.5)*200 + 'px');
+      p.style.setProperty('--dy', (Math.random()-0.5)*200 + 'px');
+      p.style.setProperty('--dr', (Math.random()-0.5)*360 + 'deg');
+      document.body.appendChild(p);
+      setTimeout(() => p.remove(), 1500);
+    }, i * 60);
+  }
+}
+
+// ─── Event Listeners ─────────────────────────────────────────────────────────
+
+document.getElementById('numpad').addEventListener('click', e => {
+  const btn = e.target.closest('[data-num]');
+  if (btn) inputNumber(parseInt(btn.dataset.num));
+});
+
+document.getElementById('erase-btn').addEventListener('click', erase);
+document.getElementById('undo-btn').addEventListener('click', undo);
+document.getElementById('hint-btn').addEventListener('click', hint);
+document.getElementById('solve-btn').addEventListener('click', solvePuzzle);
+
+document.getElementById('notes-toggle').addEventListener('click', function() {
+  notesMode = !notesMode;
+  this.classList.toggle('active', notesMode);
+});
+
+document.getElementById('new-game-btn').addEventListener('click', newGame);
+document.getElementById('win-new-btn').addEventListener('click', () => {
+  document.getElementById('win-overlay').classList.remove('show');
+  newGame();
+});
+
+document.querySelectorAll('.diff-btn').forEach(btn => {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+    this.classList.add('active');
+    difficulty = this.dataset.diff;
+    newGame();
+  });
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key >= '1' && e.key <= '9') inputNumber(parseInt(e.key));
+  if (e.key === 'Backspace' || e.key === 'Delete') erase();
+  if (e.key === 'z' && (e.ctrlKey || e.metaKey)) undo();
+  if (e.key === 'n') {
+    notesMode = !notesMode;
+    document.getElementById('notes-toggle').classList.toggle('active', notesMode);
+  }
+  // Arrow navigation
+  if (selected !== -1) {
+    const moves = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 };
+    if (moves[e.key] !== undefined) {
+      e.preventDefault();
+      const next = selected + moves[e.key];
+      if (next >= 0 && next < 81) {
+        if (e.key === 'ArrowLeft' && selected%9===0) return;
+        if (e.key === 'ArrowRight' && selected%9===8) return;
+        selectCell(next);
+      }
+    }
+  }
+});
+
+// Start!
+newGame();
+</script>
+</body>
+</html>
